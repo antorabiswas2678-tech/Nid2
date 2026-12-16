@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<title>এনআইডি স্ক্যানার</title>
+<style>
+ body{font-family:sans-serif;max-width:720px;margin:20px auto;padding:0 12px}
+ .row{display:flex;gap:8px;margin:8px 0;align-items:center}
+ .row label{width:150px;font-weight:bold}
+ .row input{flex:1;padding:6px;font-size:16px}
+ button{padding:6px 12px;cursor:pointer}
+ #status{margin:10px 0;color:#555}
+ #preview{max-width:100%;max-height:260px;margin:10px 0}
+ textarea{width:100%;height:120px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+</head>
+<body>
+<h2>এনআইডি কার্ড স্ক্যান</h2>
+<input type="file" id="file" accept="image/*">
+<div><img id="preview"></div>
+<div id="status"></div>
+
+<div class="row"><label>নাম (বাংলা)</label><input id="nameBn"><button data-c="nameBn">কপি</button></div>
+<div class="row"><label>Name (English)</label><input id="nameEn"><button data-c="nameEn">কপি</button></div>
+<div class="row"><label>পিতা (বাংলা)</label><input id="fatherBn"><button data-c="fatherBn">কপি</button></div>
+<div class="row"><label>Father (English)</label><input id="fatherEn"><button data-c="fatherEn">কপি</button></div>
+<div class="row"><label>মাতা (বাংলা)</label><input id="motherBn"><button data-c="motherBn">কপি</button></div>
+<div class="row"><label>Mother (English)</label><input id="motherEn"><button data-c="motherEn">কপি</button></div>
+<div class="row"><label>জন্ম তারিখ</label><input id="dob"><button data-c="dob">কপি</button></div>
+<div class="row"><label>এনআইডি নম্বর</label><input id="nid"><button data-c="nid">কপি</button></div>
+
+<h3>পুরো ওসিআর লেখা (ভুল হলে এখান থেকে দেখে নিতে পারো)</h3>
+<textarea id="raw"></textarea>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function bnToEn(s){
+  return s.replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+}
+
+function after(text, patterns){
+  for (const p of patterns){
+    const m = text.match(p);
+    if (m && m[1]) return m[1].trim();
+  }
+  return '';
+}
+
+function parse(raw){
+  const text = raw.replace(/\r/g,'');
+  const flat = bnToEn(text);
+
+  // Latin-script fields
+  $('nameEn').value = after(text, [/Name[:\s]+([A-Za-z .'-]{3,})/i]);
+  $('dob').value = after(flat, [/Date of Birth[:\s]+(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/i, /(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/]);
+  $('nid').value = after(flat, [/(?:NID No|ID NO)[.:\s]*([\d ]{10,20})/i, /\b(\d{10}|\d{13}|\d{17})\b/]).replace(/\s/g,'');
+
+  // Bangla fields
+  $('nameBn').value = after(text, [/নাম[:\s]+([^\n]{3,})/]);
+  $('fatherBn').value = after(text, [/পিতা[:\s]+([^\n]{3,})/]);
+  $('motherBn').value = after(text, [/মাতা[:\s]+([^\n]{3,})/]);
+
+  // English parent names are not printed on the card, so they stay empty
+  // for manual typing.
+}
+
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  $('preview').src = URL.createObjectURL(f);
+  $('status').textContent = 'ওসিআর চলছে, একটু অপেক্ষা করো...';
+  try{
+    const r = await Tesseract.recognize(f, 'ben+eng');
+    $('raw').value = r.data.text;
+    parse(r.data.text);
+    $('status').textContent = 'শেষ। সব ঘর চোখে মিলিয়ে নাও।';
+  }catch(err){
+    $('status').textContent = 'সমস্যা হয়েছে: ' + err;
+  }
+});
+
+document.querySelectorAll('button[data-c]').forEach(b => {
+  b.addEventListener('click', async () => {
+    await navigator.clipboard.writeText($(b.dataset.c).value);
+    const old = b.textContent;
+    b.textContent = 'হয়েছে';
+    setTimeout(() => b.textContent = old, 900);
+  });
+});
+</script>
+</body>
+</html>
